@@ -7,15 +7,29 @@ const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [..
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), seg = (p, a, b) => clamp((p - a) / (b - a));
 const io = (t) => t * t * (3 - 2 * t), out3 = (t) => 1 - Math.pow(1 - t, 3), lerp = (a, b, t) => a + (b - a) * t;
 const pad = (n, l = 2) => String(n).padStart(l, '0');
-const SKIP = location.search.includes('skip'), reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const RESTORE = sessionStorage.getItem('icosa-u'); if (RESTORE !== null) sessionStorage.removeItem('icosa-u');
+const SKIP = location.search.includes('skip') || RESTORE !== null, reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const TX = [238, 232, 232], INK = [20, 20, 20], PR = [142, 84, 122], DK = [30, 30, 30], BK = [19, 19, 19], WH = [245, 244, 244];
 const mix = (a, b, t) => a.map((v, i) => Math.round(lerp(v, b[i], t))), css = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
 
 /* ---------- stage ---------- */
-let W = innerWidth, H = innerHeight, S = 1;
-function fit() { W = document.documentElement.clientWidth || innerWidth; H = innerHeight; S = Math.min(W / 1440, H / 900); document.documentElement.style.setProperty('--s', S); }
+/* landscape screens use the 1440 x 900 stage, scaled to fit. Portrait screens (phones, portrait tablets) use a narrow stage
+   that fills the width and the height: the same scenes, re-placed (each element's data-m), with the Core on its own path. */
+const root = document.documentElement, FORCE = new URLSearchParams(location.search).get('m');
+let W = root.clientWidth || innerWidth, H = innerHeight, S = 1, SW = 1440, SH = 900, OX = 0, OY = 0;
+const MOB = FORCE ? FORCE === '1' : W / H < .9;
+if (MOB) { root.classList.add('mob'); $$('[data-m]').forEach((e) => { e.style.cssText += ';' + e.dataset.m; }); }
+function fit() {
+  W = root.clientWidth || innerWidth; if (!MOB) H = innerHeight;
+  if (MOB) { SW = Math.max(390, W / 1.5, 800 * W / H); S = W / SW; SH = H / S; OX = 0; OY = 0; } /* at least 800 tall, so no scene runs out of height */
+  else { SW = 1440; SH = 900; S = Math.min(W / 1440, H / 900); OX = W / 2 - 720 * S; OY = H / 2 - 450 * S; }
+  root.style.setProperty('--s', S); root.style.setProperty('--swp', SW + 'px'); root.style.setProperty('--shp', SH + 'px');
+  const st = $('#stage'); st.style.width = SW + 'px'; st.style.height = SH + 'px'; st.style.marginLeft = -SW / 2 + 'px'; if (!MOB) st.style.marginTop = -SH / 2 + 'px';
+  $$('.ov').forEach((o) => { o.style.width = SW + 'px'; o.style.height = SH + 'px'; });
+  if (MOB) ['#gl', '#ret'].forEach((q) => { $(q).style.height = H + 'px'; });
+}
 fit();
-const sx = (x) => W / 2 + (x - 720) * S, sy = (y) => H / 2 + (y - 450) * S;
+const sx = (x) => OX + x * S, sy = (y) => OY + y * S;
 
 /* ---------- scenes: [id, scroll length in screens] ---------- */
 const SC = [['hero', 3.2], ['build', 5.5], ['ctx', 2.2], ['flow', 4.5], ['trust', 2.4], ['tools', 2.4], ['focus', 2], ['foot', 1.2]];
@@ -26,43 +40,62 @@ const spacer = $('#spacer'); const sizeSpacer = () => { spacer.style.height = (T
 /* ---------- Core keyframes (stage px; r = radius) ---------- */
 const KF = [];
 const K = (i, p, v) => KF.push({ u: U(i, p), v });
-K(0, 0, { x: 1090, y: 400, r: 640, pts: 0, edges: 0, eA: .9, faces: 1, polish: 1, gate: 1, spin: 1, ink: 0, dust: 0, spread: 0, rA: 300, rB: 470, rC: 0, blur: 0, gx: 1, gy: 1 });
-K(0, .5, { x: 1090, y: 330, r: 168, polish: 1, faces: 1, edges: 0, pts: 0, dust: 0, rA: 184, rB: 300 });
+const CX = SW / 2, TOPZ = SH - 470, CTOP = SH - 404;
+const bY = (214 + SH - 246) / 2, bR = Math.min(118, (SH - 460) / 2 / 1.11 - 10), cR = clamp((CTOP - 272) / 2 - 16, 40, 76), hY = Math.min(190, (SH - 462) / 2);
+const PO = MOB ? {
+  hero: { x: SW * .62, y: hY, r: Math.min(200, hY * 1.04), rA: Math.min(200, hY * 1.04) * .47, rB: Math.min(200, hY * 1.04) * .73 },
+  prob: { x: CX, y: Math.max(130, .59 * TOPZ), r: 96, rA: 105, rB: 150 },
+  build: { x: CX, y: bY, r: bR, rA: bR * 1.11, rB: bR * 1.4 },
+  ctx: { x: CX, y: (272 + CTOP) / 2, r: cR, rA: cR + 6 },
+  flow: { x: SW - 64, y: 172, r: 42, rA: 48 },
+  trust: { x: SW * .8, y: SH * .5, r: 380 },
+  tools: { x: CX, y: SH, r: 250, rA: 266 },
+  focus: { x: CX, y: 330, r: 120, rA: 132 },
+  foot: { x: SW - 54, y: 160, r: 36, rA: 42 },
+  gy: 0, gxf: 0,
+} : {
+  hero: { x: 1090, y: 400, r: 640, rA: 300, rB: 470 }, prob: { x: 1090, y: 330, r: 168, rA: 184, rB: 300 }, build: { x: 720, y: 372, r: 200, rA: 222, rB: 332 },
+  ctx: { x: 330, y: 480, r: 300, rA: 322 }, flow: { x: 640, y: 510, r: 170, rA: 190 }, trust: { x: 1000, y: 420, r: 700 }, tools: { x: 720, y: 900, r: 470, rA: 494 },
+  focus: { x: 720, y: 350, r: 220, rA: 242 }, foot: { x: 1130, y: 430, r: 230, rA: 252 }, gy: 1, gxf: 1,
+};
+const { hero: P0, prob: P1, build: P2, ctx: P3, flow: P4, trust: P5, tools: P6, focus: P7, foot: P8 } = PO;
+K(0, 0, { x: P0.x, y: P0.y, r: P0.r, pts: 0, edges: 0, eA: .9, faces: 1, polish: 1, gate: 1, spin: 1, ink: 0, dust: 0, spread: 0, rA: P0.rA, rB: P0.rB, rC: 0, blur: 0, gx: 1, gy: PO.gy });
+K(0, .5, { x: P1.x, y: P1.y, r: P1.r, polish: 1, faces: 1, edges: 0, pts: 0, dust: 0, rA: P1.rA, rB: P1.rB });
 K(0, .56, { polish: 0, edges: 1, pts: 1, dust: 1, spread: 0 });
 K(0, .68, { faces: 0 });
 K(0, .8, { edges: .5, spread: 1 });
 K(0, .91, { spread: 1 });
-K(1, 0, { x: 1090, y: 330, r: 168, spread: .5, edges: .5, rA: 184, rB: 300 });
-K(1, .08, { x: 720, y: 372, r: 200, edges: 0, rA: 222, rB: 332, spread: 0, dust: 1 });
+K(1, 0, { x: P1.x, y: P1.y, r: P1.r, spread: .5, edges: .5, rA: P1.rA, rB: P1.rB });
+K(1, .08, { x: P2.x, y: P2.y, r: P2.r, edges: 0, rA: P2.rA, rB: P2.rB, spread: 0, dust: 1 });
 K(1, .12, { dust: 0 });
 K(1, .27, { edges: 0 }); K(1, .37, { edges: 1 });
 K(1, .44, { faces: 0, gate: 0, eA: .9, pts: 1 }); K(1, .6, { faces: 1, spin: 1 });
 K(1, .66, { spin: 0, eA: .28, pts: 0 });
 K(1, .78, { gate: 0, polish: 0 }); K(1, .795, { gate: 1 }); K(1, .9, { polish: 1, eA: 0 });
-K(1, .95, { spin: 0, faces: 1, polish: 1, edges: 1, ink: 0, x: 720, y: 372, r: 200, rA: 222, rB: 332, gx: 1, gy: 1 });
-K(2, .2, { x: 330, y: 480, r: 300, faces: 0, polish: 0, edges: 1, eA: .85, pts: 1, ink: 1, spin: 1, rA: 322, rB: 0, gx: 0, gy: 0 });
-K(2, .9, { x: 330, y: 480, r: 300, faces: 0, polish: 0, pts: 1, eA: .85, rA: 322, rB: 0 });
-/* workflow: the Core is the marker. It rides the progress line from step to step and changes state at each one. */
-K(3, .1, { x: 640, y: 510, r: 170, rA: 190, rB: 0, faces: 0, polish: 0, edges: 1, eA: .85, pts: 1, gate: 1, ink: 0, spin: 1 });
-K(3, .27, { x: 640 }); K(3, .32, { x: 640, faces: 0 });
+K(1, .95, { spin: 0, faces: 1, polish: 1, edges: 1, ink: 0, x: P2.x, y: P2.y, r: P2.r, rA: P2.rA, rB: P2.rB, gx: 1, gy: PO.gy });
+K(2, .2, { x: P3.x, y: P3.y, r: P3.r, faces: 0, polish: 0, edges: 1, eA: .85, pts: 1, ink: 1, spin: 1, rA: P3.rA, rB: 0, gx: 0, gy: 0 });
+K(2, .9, { x: P3.x, y: P3.y, r: P3.r, faces: 0, polish: 0, pts: 1, eA: .85, rA: P3.rA, rB: 0 });
+/* workflow: the Core stays put and changes state at each step. */
+K(3, .1, { x: P4.x, y: P4.y, r: P4.r, rA: P4.rA, rB: 0, faces: 0, polish: 0, edges: 1, eA: .85, pts: 1, gate: 1, ink: 0, spin: 1 });
+K(3, .27, { x: P4.x }); K(3, .32, { x: P4.x, faces: 0 });
 K(3, .42, { faces: 1, eA: .5 });
-K(3, .44, { x: 640 }); K(3, .49, { x: 640 });
+K(3, .44, { x: P4.x }); K(3, .49, { x: P4.x });
 K(3, .58, { polish: .6, eA: .15, pts: 0 });
-K(3, .6, { x: 640, gate: 1, spin: 1 }); K(3, .65, { x: 640, gate: 0, spin: 0 });
-K(3, .84, { x: 640, gate: 0 }); K(3, .855, { gate: 1 });
-K(3, .89, { x: 640, polish: 1, eA: 0, spin: 1 });
-K(3, .94, { x: 640, y: 510, r: 170, polish: 1, edges: 1, eA: 0, rA: 190, rB: 0 });
+K(3, .6, { x: P4.x, gate: 1, spin: 1 }); K(3, .65, { x: P4.x, gate: 0, spin: 0 });
+K(3, .84, { x: P4.x, gate: 0 }); K(3, .855, { gate: 1 });
+K(3, .89, { x: P4.x, polish: 1, eA: 0, spin: 1 });
+K(3, .94, { x: P4.x, y: P4.y, r: P4.r, polish: 1, edges: 1, eA: 0, rA: P4.rA, rB: 0 });
 K(4, .03, { gate: 0 });
-K(4, .14, { x: 1000, y: 420, r: 700, polish: .12, eA: .22, gate: 0, spin: 0, rA: 0, rB: 0 });
-K(4, .86, { x: 1000, y: 420, r: 700, polish: .12, eA: .22, gate: 0, spin: 0, rA: 0, rB: 0, rC: 0, ink: 0 });
+K(4, .14, { x: P5.x, y: P5.y, r: P5.r, polish: .12, eA: .22, gate: 0, spin: 0, rA: 0, rB: 0 });
+K(4, .86, { x: P5.x, y: P5.y, r: P5.r, polish: .12, eA: .22, gate: 0, spin: 0, rA: 0, rB: 0, rC: 0, ink: 0 });
 K(4, .96, { polish: 1, gate: 1, eA: 0 });
-K(5, .16, { x: 720, y: 900, r: 470, spin: 1, ink: 1, rA: 494, rB: 0, rC: 0, polish: 1, gate: 1 });
-K(5, .9, { x: 720, y: 900, r: 470, rA: 494, rB: 0, rC: 0, ink: 1, blur: 0, gx: 0, gy: 0 });
+K(5, .16, { x: P6.x, y: P6.y, r: P6.r, spin: 1, ink: 1, rA: P6.rA, rB: 0, rC: 0, polish: 1, gate: 1 });
+K(5, .9, { x: P6.x, y: P6.y, r: P6.r, rA: P6.rA, rB: 0, rC: 0, ink: 1, blur: 0, gx: 0, gy: 0 });
 K(6, .02, { blur: 14, ink: 0 });
-K(6, .14, { x: 720, y: 350, r: 220, rA: 242, rB: 0, rC: 0, gx: 1, gy: 0 });
+K(6, .14, { x: P7.x, y: P7.y, r: P7.r, rA: P7.rA, rB: 0, rC: 0, gx: 1, gy: 0 });
 K(6, .36, { blur: 0 });
-K(6, .92, { x: 720, y: 350, r: 220, faces: 1, polish: 1, edges: 1, eA: 0, pts: 0, rA: 242, rB: 0, gx: 1, gy: 0 });
-K(7, .3, { x: 1130, y: 430, r: 230, faces: 0, polish: 0, eA: .9, pts: 1, rA: 252, rB: 0, gx: 1, gy: 0 });
+K(6, .92, { x: P7.x, y: P7.y, r: P7.r, faces: 1, polish: 1, edges: 1, eA: 0, pts: 0, rA: P7.rA, rB: 0, gx: 1, gy: 0 });
+K(7, .3, { x: P8.x, y: P8.y, r: P8.r, faces: 0, polish: 0, eA: .9, pts: 1, rA: P8.rA, rB: 0, gx: PO.gxf, gy: 0 });
 KF.sort((a, b) => a.u - b.u);
 const KEYS = Object.keys(KF[0].v);
 KF.forEach((k, i) => { if (i) KEYS.forEach((n) => { if (!(n in k.v)) k.v[n] = KF[i - 1].v[n]; }); });
@@ -189,13 +222,15 @@ const pts = new THREE.Points(new THREE.BufferGeometry().setFromPoints(VERTS.map(
 
 /* dust: the loose points the Core is made from. Like stars: each has its own size and brightness. */
 const ND = 74; let rs = 11; const rnd = () => (rs = (rs * 16807) % 2147483647) / 2147483647;
-const TAG = [[812, 170, 'Wiki · pricing rules'], [1262, 560, 'CRM · renewal notes'], [836, 600, 'Chat thread · 2023'], [1130, 752, 'Q3 forecast.xlsx'], [790, 806, 'Ticket 4821']];
-const clearOf = (x, y) => !(x < 740 && y > 210) && !TAG.some((t) => x > t[0] - 34 && x < t[0] + 210 && Math.abs(y - t[1]) < 28);
+const TAG = MOB ? [[24, .16, 'Wiki · pricing rules'], [SW - 176, .07, 'CRM · renewal notes'], [20, .76, 'Chat thread · 2023'], [SW - 154, .83, 'Q3 forecast.xlsx'], [CX - 45, .97, 'Ticket 4821']].map((t) => [t[0], Math.round(70 + t[1] * (TOPZ - 70)), t[2]])
+  : [[812, 170, 'Wiki · pricing rules'], [1262, 560, 'CRM · renewal notes'], [836, 600, 'Chat thread · 2023'], [1130, 752, 'Q3 forecast.xlsx'], [790, 806, 'Ticket 4821']];
+const clearOf = MOB ? (x, y) => y < TOPZ && !TAG.some((t) => x > t[0] - 24 && x < t[0] + 170 && Math.abs(y - t[1]) < 22)
+  : (x, y) => !(x < 740 && y > 210) && !TAG.some((t) => x > t[0] - 34 && x < t[0] + 210 && Math.abs(y - t[1]) < 28);
 const DUST = [...Array(ND)].map((_, i) => {
   const d = { a: rnd() * 6.28, ph: rnd(), f: .3 + rnd() * .7, ox: 0, oy: 0 }, b = rnd();
   d.al = b > .86 ? 1 : b > .5 ? .42 + rnd() * .3 : .13 + rnd() * .25; d.sz = b > .86 ? 4.8 + rnd() * 1.8 : 1.8 + rnd() * 2.6;
-  do { d.tx = -160 + rnd() * 1760; d.ty = -30 + rnd() * 960; } while (d.tx > 700 && d.tx < 1010 && d.ty > 440 && d.ty < 600);
-  do { d.qx = -40 + rnd() * 1520; d.qy = -10 + rnd() * 920; } while (!clearOf(d.qx, d.qy));
+  do { d.tx = MOB ? -40 + rnd() * (SW + 80) : -160 + rnd() * 1760; d.ty = MOB ? -30 + rnd() * (SH + 60) : -30 + rnd() * 960; } while (MOB ? d.tx > CX && d.tx < CX + 150 && d.ty > SH / 2 && d.ty < SH / 2 + 120 : d.tx > 700 && d.tx < 1010 && d.ty > 440 && d.ty < 600);
+  do { d.qx = MOB ? 8 + rnd() * (SW - 16) : -40 + rnd() * 1520; d.qy = MOB ? 64 + rnd() * (TOPZ - 64) : -10 + rnd() * 920; } while (!clearOf(d.qx, d.qy));
   if (i < TAG.length) { d.qx = TAG[i][0]; d.qy = TAG[i][1]; d.ph = .2; d.al = 1; d.sz = 6.4; }
   return d;
 });
@@ -208,7 +243,7 @@ const dust = new THREE.Points(dGeo, dMat); dust.frustumCulled = false; scene.add
 
 const qFree = new THREE.Quaternion(), qT = new THREE.Quaternion().setFromEuler(new THREE.Euler(.28, -.4, 0)), qLean = new THREE.Quaternion(), eul = new THREE.Euler(), tmp = new THREE.Vector3();
 let free = -.5, flash = 0;
-const proj = (v) => { tmp.copy(v).applyMatrix4(group.matrixWorld).project(cam); return [720 + (tmp.x * .5 * W) / S, 450 - (tmp.y * .5 * H) / S]; };
+const proj = (v) => { tmp.copy(v).applyMatrix4(group.matrixWorld).project(cam); return [((tmp.x * .5 + .5) * W - OX) / S, ((.5 - tmp.y * .5) * H - OY) / S]; };
 
 /* ---------- reticle grid ---------- */
 const ret = $('#ret'), rG = $('#retG'), rM = $('#retM'), rH = $('#rH'), rV = $('#rV'), rAe = $('#rA'), rBe = $('#rB'), rCe = $('#rC'), rT = $('#rT'), rX = $('#rX'), rDot = $('#rDot'), tX = $('#tX'), tY = $('#tY'), tR = $('#tR'), tD = $('#tD');
@@ -273,7 +308,7 @@ const bTxt = $$('#b3txt .P'), bCall = $$('#b3call .call'), bWord = $$('#b3words 
 
 const SRC = [['Docs', 'Files, read in place', 1204, 'files'], ['CRM', 'Accounts, deals and notes', 860, 'records'], ['Tickets', 'Open and closed, with owners', 1930, 'tickets'], ['Chat', 'Only threads you can already see', 642, 'threads'], ['Calls', 'Transcripts and action items', 256, 'calls']];
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
-$('#c4cards').innerHTML = SRC.map((s, i) => `<div class="cd hov" style="top:${594 + i * 38}px"><div class="L dim" style="left:14px;top:12px;font-size:13px">${pad(i + 1)}</div><div class="D" style="left:62px;top:11px;font-size:18px">${s[0]}</div><div class="P s" style="left:214px;top:10px">${s[1]}</div><div class="L" style="right:14px;top:11px">${fmt(s[2])} ${s[3]}</div></div>`).join('');
+$('#c4cards').innerHTML = SRC.map((s, i) => MOB ? `<div class="cd hov" style="top:${CTOP + 206 + i * 34}px"><div class="L dim" style="left:12px;top:10px;font-size:13px">${pad(i + 1)}</div><div class="D" style="left:46px;top:8px;font-size:17px">${s[0]}</div><div class="P s" style="left:214px;top:10px">${s[1]}</div><div class="L" style="right:12px;top:10px;font-size:14px">${fmt(s[2])} ${s[3]}</div></div>` : `<div class="cd hov" style="top:${594 + i * 38}px"><div class="L dim" style="left:14px;top:12px;font-size:13px">${pad(i + 1)}</div><div class="D" style="left:62px;top:11px;font-size:18px">${s[0]}</div><div class="P s" style="left:214px;top:10px">${s[1]}</div><div class="L" style="right:14px;top:11px">${fmt(s[2])} ${s[3]}</div></div>`).join('');
 $('#c4lines').innerHTML = '<path/>' + SRC.map(() => '<circle r="4"/>').join('');
 const cN = $('#c4n'), cS = $('#c4s'), cSeg = $$('#c4seg i'); let cVal = 0;
 const cCards = $$('#c4cards .cd'), cLine = $('#c4lines path'), cDots = $$('#c4lines circle'), CV = [5, 13, 21, 29, 37].map((i) => VERTS[i]); let cHover = -1;
@@ -281,18 +316,22 @@ cCards.forEach((c, i) => { c.addEventListener('pointerenter', () => { cHover = i
 
 const ROWS = [['(A) Source', 'It finds what<br>the work needs', 'Pulls last week\'s numbers from analytics and billing, and the threads that explain them.'], ['(B) Reason', 'It learns how<br>your team works', 'Compares against how this report was written the last twelve times.'], ['(C) Draft', 'It writes the<br>first version', 'In your format, with every figure linked to where it came from.'], ['(D) Approve', 'A person<br>says yes', 'The draft goes to whoever owns it. They can approve, edit or hold.'], ['(E) Act', 'Then it<br>does the work', 'Publishes, files and notifies, and logs each action it took.']];
 const FX = [138, 421, 704, 987, 1270], FMETA = ['14 sources · 2 systems', '12 past reports compared', 'Draft 1 · 6 figures linked', 'Owner: Dana R.', '3 actions · logged 14:02'];
-$('#f5rows').innerHTML = ROWS.map((r, i) => `<div class="row off"><div class="L" style="left:0;top:0"><i></i>${r[0]}</div><div class="L rt">${pad(i + 1)}</div><div class="det"><div class="D" style="left:0;top:0;font-size:24px;line-height:1;white-space:nowrap">${r[1].replace('<br>', ' ')}</div><div class="P s" style="left:0;top:38px;width:330px;opacity:.7">${r[2]}</div><div class="L meta" style="left:0;top:90px">${FMETA[i]}</div></div></div>`).join('');
+$('#f5rows').innerHTML = ROWS.map((r, i) => `<div class="row off"><div class="L" style="left:0;top:0"><i></i>${r[0]}</div><div class="L rt">${pad(i + 1)}</div><div class="det">${MOB ? `<div class="D" style="left:0;top:0;font-size:19px;line-height:1;white-space:nowrap">${r[1].replace('<br>', ' ')}</div><div class="P s" style="left:0;top:30px;width:100%;opacity:.7">${r[2]}</div><div class="L meta" style="left:0;top:94px">${FMETA[i]}</div>`
+  : `<div class="D" style="left:0;top:0;font-size:24px;line-height:1;white-space:nowrap">${r[1].replace('<br>', ' ')}</div><div class="P s" style="left:0;top:38px;width:330px;opacity:.7">${r[2]}</div><div class="L meta" style="left:0;top:90px">${FMETA[i]}</div>`}</div></div>`).join('');
 $('#f5nodes').innerHTML = FX.map(() => '<i></i>').join('');
-const fNodes = $$('#f5nodes i'), fNodeW = $('#f5nodes'), fLn = $('#f5ln path'), fPx = $('#f5px'), FY0 = 358, FGAP = 62, FEXT = 140, fy = FX.map((x, i) => FY0 + i * FGAP), fRt = $$('#f5rows .rt'); let fNy = FY0 + 8, fPy = FY0 + 46;
+const fNodes = $$('#f5nodes i'), fNodeW = $('#f5nodes'), fLn = $('#f5ln path'), fPx = $('#f5px'), FY0 = MOB ? 360 : 358, FGAP = MOB ? 48 : 62, FEXT = MOB ? 130 : 152, TRK = MOB ? 304 : 300, PXO = MOB ? 42 : 58, fy = FX.map((x, i) => FY0 + i * FGAP), fRt = $$('#f5rows .rt'); let fNy = FY0 + 8, fPy = FY0 + PXO;
 const fRows = $$('#f5rows .row'), fTop = $('#f5top'), fBot = $('#f5bot'), fBar = $('#f5bar'), fTrack = $('#f5track'), fWait = $('#f5wait'), GC = TRI[OPEN].c;
 
 $('#h2chips').innerHTML = TAG.map((t) => `<div class="tag" style="left:${t[0] + 6}px;top:${t[1] - 9}px">${t[2]}</div>`).join('');
 const hChips = $$('#h2chips .tag');
 
 const TOOLS = ['Chat', 'Docs', 'CRM', 'Tickets', 'Calls', 'Calendar', 'Code', 'Analytics', 'Email', 'Wiki', 'Drive', 'Billing', 'HR', 'Support', 'Design', 'Finance', 'Forms', 'Tasks', 'Sheets', 'Storage', 'Contracts', 'Surveys', 'Payroll', 'Roadmap'];
-$('#t7chips').innerHTML = TOOLS.map((t) => `<div class="flag hov"><b>${t.slice(0, 2)}</b><span>${t}</span><em></em></div>`).join('');
+const TICON = ['message-circle', 'file-text', 'contact', 'ticket', 'phone', 'calendar', 'code', 'activity', 'mail', 'book-open', 'hard-drive', 'receipt', 'users', 'life-buoy', 'pen-tool', 'wallet', 'clipboard-list', 'list-checks', 'sheet', 'database', 'scroll-text', 'vote', 'banknote', 'map'];
+const TCOL = ['#E0735A', '#4C6FD1', '#3E9A8C', '#E3A33B', '#8E6BD8', '#D9668F', '#6FA27C', '#C9844E'];
+$('#t7chips').innerHTML = TOOLS.map((t, i) => `<div class="flag hov"><b style="background:${TCOL[i % TCOL.length]}"><i data-lucide="${TICON[i]}"></i></b><span>${t}</span><em></em></div>`).join('');
+if (window.lucide) lucide.createIcons({ attrs: { 'stroke-width': 2, width: 12, height: 12 } });
 $('#t7lines').innerHTML = TOOLS.map(() => '<line/><circle r="3.5"/>').join('');
-const tChips = $$('#t7chips .flag'), tLines = $$('#t7lines line'), tDots = $$('#t7lines circle'), TV = VERTS.slice(-TOOLS.length), tone = $('#tone');
+const TLN = MOB ? 28 : 38, tChips = $$('#t7chips .flag'), tLines = $$('#t7lines line'), tDots = $$('#t7lines circle'), TV = VERTS.slice(-TOOLS.length), tone = $('#tone');
 
 $('#f9w').innerHTML = [...'ICOSA'].map((c) => `<span class="m">${c}</span>`).join('');
 const f9w = $('#f9w'), f9m = $$('#f9w .m'), G8 = goo($('#f8w')), G9 = goo(f9w);
@@ -388,8 +427,8 @@ addEventListener('pointermove', (e) => { M.x = e.clientX; M.y = e.clientY; M.nx 
 document.addEventListener('pointerover', (e) => cur.classList.toggle('big', !!e.target.closest('a,button,.hov')));
 
 /* ---------- scroll ---------- */
-history.scrollRestoration = 'manual'; if (!SKIP) scrollTo(0, 0);
-const lenis = new Lenis({ lerp: .09 }); let su = scrollY / H;
+history.scrollRestoration = 'manual'; if (!SKIP) scrollTo(0, 0); if (RESTORE !== null) scrollTo(0, Math.round(+RESTORE * H));
+const lenis = new Lenis({ lerp: .09 }); let su = scrollY / H; if (RESTORE !== null) lenis.scrollTo(+RESTORE * H, { immediate: true });
 const GO = { '#top': 0, '#build': U(1, .2), '#tools': U(5, .4), '#trust': U(4, .35), '#focus': U(6, .7) };
 $$('a[href^="#"]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); const u = GO[a.getAttribute('href')] ?? 0; lenis.scrollTo(u * H, { duration: 2.2 }); }));
 
@@ -398,9 +437,10 @@ let intro = SKIP || reduce ? 1 : 0, heroIn = intro; const flood = $('#flood'), l
 if (intro < 1) lenis.stop();
 function introState(t) {
   const m = io(seg(t, .6, 1)), k = KF[0].v;
-  return { ...k, x: lerp(720, k.x, m), y: lerp(450, k.y, m), r: lerp(150, k.r, m), dust: 1 - seg(t, .7, .8), spread: 1 - io(seg(t, .46, .7)),
+  const c0 = MOB ? [CX, SH / 2, 110, 170, 250] : [720, 450, 150, 290, 430];
+  return { ...k, x: lerp(c0[0], k.x, m), y: lerp(c0[1], k.y, m), r: lerp(c0[2], k.r, m), dust: 1 - seg(t, .7, .8), spread: 1 - io(seg(t, .46, .7)),
     pts: seg(t, .56, .62) * (1 - seg(t, .8, .86)), edges: seg(t, .62, .76), eA: .9 * (1 - seg(t, .84, .92)), faces: seg(t, .72, .88), polish: seg(t, .82, 1),
-    rA: lerp(150, k.rA, m), rB: lerp(290, k.rB, m), rC: lerp(430, 0, m) };
+    rA: lerp(c0[2], k.rA, m), rB: lerp(c0[3], k.rB, m), rC: lerp(c0[4], 0, m) };
 }
 
 if (intro < 1) Object.assign(V, introState(0));
@@ -412,7 +452,7 @@ const FN = {
     const e = seg(p, .04, .3), a = heroIn * (1 - seg(p, .02, .14));
     hd(HD.h1, heroIn, e); B.h1.forEach((el, i) => blk(el, clamp(a * 1.3 - i * .08))); h1g.style.pointerEvents = p > .12 ? 'none' : ''; h1g.style.visibility = p > .34 ? 'hidden' : 'visible';
     if (p < .34 && heroIn > 0) heroCard(time);
-    scrim.style.background = ''; scrim.style.opacity = heroIn * (1 - seg(p, .04, .26));
+    scrim.style.background = MOB ? 'linear-gradient(0deg,rgba(142,84,122,.62) 0%,rgba(142,84,122,.42) 44%,rgba(142,84,122,0) 72%)' : ''; scrim.style.opacity = heroIn * (1 - seg(p, .04, .26));
     hgrad.style.opacity = heroIn * (1 - seg(p, .3, .58));
     const o = seg(p, .93, 1); hd(HD.h2, seg(p, .56, .76), o);
     B.h2.forEach((el, i) => blk(el, seg(p, .6 + i * .03, .72 + i * .03) * (1 - o)));
@@ -431,7 +471,7 @@ const FN = {
     const t = `Filled ${Math.round(clamp(V.faces) * 80)} of 80`; if (bCall[2].textContent !== t) bCall[2].textContent = t;
     if (bK._k !== k) { bK._k = k; bK.textContent = pad(k + 1); bBars.forEach((b, i) => { b.className = i === k ? 'on' : i < k ? 'done' : ''; }); }
     track(k > 2); const col = k > 2 ? '#D9A6C6' : '#EEE8E8', la = a * (1 - o) * seg(p, .1, .13) * .85;
-    set(bL, { d: wire(WB, 1088, 223, trk.x, trk.y, 7), stroke: col, opacity: la }); set(bD, { cx: trk.x, cy: trk.y, stroke: col, opacity: la });
+    set(bL, { d: MOB ? wire(WB, SW - 200, 205, trk.x, trk.y, 7) : wire(WB, 1088, 223, trk.x, trk.y, 7), stroke: col, opacity: la }); set(bD, { cx: trk.x, cy: trk.y, stroke: col, opacity: la });
     bCall.forEach((c, i) => { c.style.color = i > 2 ? '#D9A6C6' : ''; });
   },
   ctx(p) {
@@ -444,7 +484,7 @@ const FN = {
     cCards.forEach((c, i) => {
       const ai = seg(p, .26 + i * .04, .38 + i * .04) * (1 - o); blk(c, ai, 14); c.classList.toggle('hot', i === hot);
       const v = proj(tv.copy(CV[i]).multiplyScalar(1.006)); set(cDots[i], { cx: v[0], cy: v[1], r: i === hot ? 6 : 4, opacity: ai }); cDots[i].classList.toggle('hot', i === hot);
-      if (i === hot) set(cLine, { d: wire(WC, 786, 613 + i * 38, v[0], v[1], 6), opacity: ai });
+      if (i === hot) set(cLine, { d: MOB ? wire(WC, SW - 34, CTOP - 10, v[0], v[1], 6) : wire(WC, 786, 613 + i * 38, v[0], v[1], 6), opacity: ai });
     });
   },
   flow(p) {
@@ -456,13 +496,15 @@ const FN = {
       blk(r, seg(p, .08 + i * .02, .18 + i * .02) * (1 - o), 0); r.classList.toggle('off', i !== act); r.classList.toggle('done', i < act); });
     if (fNodeW._k !== act) { fNodeW._k = act; fNodes.forEach((n, i) => { n.className = i === act ? 'on' : i < act ? 'done' : ''; });
       fRt.forEach((t, i) => { t.textContent = i === act ? pad(i + 1) + ' / 05' : i < act ? FMETA[i] : pad(i + 1); }); }
-    fNy += ((act < 0 ? 300 : fy[ac] + 8) - fNy) * k; fPy += (fy[ac] + 46 - fPy) * k;
-    fTrack.style.height = (fy[4] + 8 - 300).toFixed(1) + 'px'; fBar.style.height = Math.max(0, fNy - 300).toFixed(1) + 'px'; fPx.style.top = fPy.toFixed(1) + 'px';
+    fNy += ((act < 0 ? TRK : fy[ac] + 8) - fNy) * k; fPy += (fy[ac] + PXO - fPy) * k;
+    fTrack.style.height = (fy[4] + 8 - TRK).toFixed(1) + 'px'; fBar.style.height = Math.max(0, fNy - TRK).toFixed(1) + 'px'; fPx.style.top = fPy.toFixed(1) + 'px';
     fTrack.style.opacity = fNodeW.style.opacity = a * (1 - o);
     pxSet(PXF, p < .07 || o > 0 || act < 0 ? null : FGL[act]); pxDraw(PXF, DT);
-    fTop.style.color = fBot.style.color = css(isLight(colourAt(sy(500) / H, .5)) ? INK : TX);
+    fTop.style.color = fBot.style.color = css(isLight(colourAt(sy(MOB ? 420 : 500) / H, .5)) ? INK : TX);
     /* one short connector from the Core's ring to the active dot */
-    const x0 = V.x + V.rA + 6; set(fLn, { d: `M${x0.toFixed(1)} ${(V.y - 5).toFixed(1)}v10M${x0.toFixed(1)} ${V.y.toFixed(1)}Q${((x0 + 892) / 2 + (fNy - V.y) * .03).toFixed(1)} ${((V.y + fNy) / 2 + (892 - x0) * .03).toFixed(1)} 892 ${fNy.toFixed(1)}`, opacity: act < 0 ? 0 : a * (1 - o) * seg(p, .12, .16) });
+    /* portrait: the wire leaves the bottom of the ring and runs down the right margin to the active step's counter */
+    if (MOB) { const x0 = V.x, y0 = V.y + V.rA + 6, x1 = SW - 12; set(fLn, { d: `M${(x0 - 5).toFixed(1)} ${y0.toFixed(1)}h10M${x0.toFixed(1)} ${y0.toFixed(1)}Q${x1} ${y0.toFixed(1)} ${x1} ${fNy.toFixed(1)}`, opacity: act < 0 ? 0 : a * (1 - o) * seg(p, .12, .16) }); }
+    else { const x0 = V.x + V.rA + 6; set(fLn, { d: `M${x0.toFixed(1)} ${(V.y - 5).toFixed(1)}v10M${x0.toFixed(1)} ${V.y.toFixed(1)}Q${((x0 + 892) / 2 + (fNy - V.y) * .03).toFixed(1)} ${((V.y + fNy) / 2 + (892 - x0) * .03).toFixed(1)} 892 ${fNy.toFixed(1)}`, opacity: act < 0 ? 0 : a * (1 - o) * seg(p, .12, .16) }); }
     if (p > .86 && !FN.flow.done) { FN.flow.done = true; flash = .9; } if (p < .8) FN.flow.done = false;
   },
   trust(p) {
@@ -471,7 +513,7 @@ const FN = {
     if (a > .6 && !logOn) { logOn = true; logAdd(LOG1, 0); }
     if (p > .58) approve();
     hd(HD.t6h, a, o); blk($('#trust > .eb'), a * (1 - o));
-    scrim.style.background = 'linear-gradient(90deg,#131313 0%,rgba(19,19,19,.8) 38%,rgba(19,19,19,0) 66%)'; scrim.style.opacity = a * (1 - o);
+    scrim.style.background = MOB ? 'linear-gradient(180deg,rgba(19,19,19,.9) 0%,rgba(19,19,19,.66) 46%,rgba(19,19,19,.88) 100%)' : 'linear-gradient(90deg,#131313 0%,rgba(19,19,19,.8) 38%,rgba(19,19,19,0) 66%)'; scrim.style.opacity = a * (1 - o);
     blk(tCard, approved ? 0 : a * (1 - o)); tCard.style.pointerEvents = approved ? 'none' : ''; blk(tStamp, approved ? 1 - o : 0); blk(tLogW, seg(p, .14, .3) * (1 - o));
   },
   tools(p) {
@@ -481,9 +523,9 @@ const FN = {
     /* every tool is pinned to a real vertex of the Core and rides it over the horizon */
     tChips.forEach((c, i) => {
       const z = tmp.copy(TV[i]).applyQuaternion(group.quaternion).z, q = proj(TV[i]);
-      const al = a * (1 - o) * seg(z, -.04, .22) * (1 - seg(q[1], 800, 850)) * seg(q[0], 50, 100) * (1 - seg(q[0], 1340, 1390));
-      c.style.transform = `translate(${q[0].toFixed(1)}px,${(q[1] - 38).toFixed(1)}px) translate(-50%,-100%)`; c.style.opacity = al; c.style.pointerEvents = al > .5 ? 'auto' : 'none';
-      set(tLines[i], { x1: q[0], y1: q[1] - 6, x2: q[0], y2: q[1] - 38, opacity: al * .55 }); set(tDots[i], { cx: q[0], cy: q[1], opacity: al });
+      const al = a * (1 - o) * (MOB ? seg(z, .1, .34) * (1 - seg(q[1], SH - 80, SH - 40)) * seg(q[0], 40, 70) * (1 - seg(q[0], SW - 70, SW - 40)) : seg(z, -.04, .22) * (1 - seg(q[1], 800, 850)) * seg(q[0], 50, 100) * (1 - seg(q[0], 1340, 1390)));
+      c.style.transform = `translate(${q[0].toFixed(1)}px,${(q[1] - TLN).toFixed(1)}px) translate(-50%,-100%)`; c.style.opacity = al; c.style.pointerEvents = al > .5 ? 'auto' : 'none';
+      set(tLines[i], { x1: q[0], y1: q[1] - 6, x2: q[0], y2: q[1] - TLN, opacity: al * .55 }); set(tDots[i], { cx: q[0], cy: q[1], opacity: al });
     });
   },
   focus(p, time) {
@@ -549,7 +591,7 @@ function frame(now) {
   // dust
   const da = clamp(V.dust); dust.visible = da > .01; dMat.uniforms.uO.value = da; dMat.uniforms.uS.value = DPR; const ld = intro < 1;
   if (dust.visible) {
-    const mxS = 720 + (M.cx - W / 2) / S, myS = 450 + (M.cy - H / 2) / S;
+    const mxS = (M.cx - OX) / S, myS = (M.cy - OY) / S;
     for (let i = 0; i < ND; i++) {
       const d = DUST[i], sp = io(clamp(V.spread * 1.45 - d.ph * .45)), hx = V.x + Math.cos(d.a) * V.r * .96, hy = V.y + Math.sin(d.a) * V.r * .96 * (.4 + .6 * d.f);
       const bx = ld ? d.tx : d.qx, by = ld ? d.ty : d.qy; let tx = bx + Math.sin(time * d.f * .6 + d.a) * 12, ty = by + Math.cos(time * d.f * .5 + d.a * 2) * 10;
@@ -578,5 +620,10 @@ function frame(now) {
   eyebrows(dt);
   if (!EL.hero._on && !EL.trust._on) scrim.style.opacity = 0; if (!EL.tools._on && tone.style.opacity !== '0') tone.style.opacity = 0; if (!EL.focus._on && fgrad.style.opacity !== '0') fgrad.style.opacity = 0;
 }
-addEventListener('resize', () => { fit(); sizeSpacer(); sizeGL(); rvSize(); });
+/* a phone's toolbar changes the height while scrolling: portrait keeps its first height. Switching layout (rotating) reloads in place. */
+addEventListener('resize', () => {
+  const w = root.clientWidth || innerWidth, mob = FORCE ? MOB : w / innerHeight < .9;
+  if (mob !== MOB || (MOB && Math.abs(w - W) > 2)) { sessionStorage.setItem('icosa-u', String(su)); location.reload(); return; }
+  if (MOB) return; fit(); sizeSpacer(); sizeGL(); rvSize();
+});
 document.fonts.ready.then(() => { fitWord(); requestAnimationFrame(frame); });
